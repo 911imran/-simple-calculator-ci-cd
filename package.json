@@ -1,0 +1,9 @@
+{
+    "name": "simple-calculator-ci-cd",
+    "version": "1.0.0",
+    "description": "Simple Calculator Web Application for GitHub Actions CI/CD",
+    "private": true,
+    "scripts": {
+        "test": "node --test"
+    }
+}

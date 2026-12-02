@@ -1,0 +1,99 @@
+
+# Workflow name
+name: Calculator CI-CD Pipeline
+
+# Workflow triggers
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+  workflow_dispatch:
+
+# Workflow jobs
+jobs:
+
+  # JOB 1: Run Unit Tests
+  test:
+    name: Run Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Tests
+        run: npm test
+
+  # JOB 2: Build and Push Docker Image
+  docker:
+    name: Build and Push Docker Image
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Docker Hub Login
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/simple-calculator:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/simple-calculator:${{ github.sha }}
+
+  # JOB 3: Deploy Website
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [test, docker]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy Website
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Health Check
+        run: |
+          curl --fail --retry 10 --retry-delay 5 --retry-connrefused "${{ steps.deployment.outputs.page_url }}"
+          echo "Website is working successfully!"
